@@ -1,0 +1,209 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<meta name="theme-color" content="#0b0d1a">
+<link rel="icon" href="data:,">
+<title>Tokyo Dusk – Layer Parallax (Nano Banana 3)</title>
+<style>
+  :root{--ui:rgba(255,255,255,.92)}
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{margin:0;height:100%;background:#0b0d1a;overflow:hidden;overscroll-behavior:none;
+    font-family:-apple-system,BlinkMacSystemFont,"Hiragino Sans","Noto Sans JP",system-ui,sans-serif}
+  #stage{position:fixed;inset:0;overflow:hidden;perspective:1800px;perspective-origin:50% 50%;
+    touch-action:none;cursor:grab;user-select:none;-webkit-user-select:none}
+  #stage.drag{cursor:grabbing}
+  #scene{position:absolute;left:50%;top:50%;width:0;height:0;transform-style:preserve-3d;will-change:transform}
+  .layer{position:absolute;left:0;top:0;transform-style:preserve-3d;will-change:transform;pointer-events:none}
+  .layer img,.layer canvas{position:absolute;inset:0;width:100%;height:100%;display:block;
+    -webkit-user-drag:none;user-select:none}
+  .layer img{filter:drop-shadow(0 0 0 transparent)}
+  #stage.exploded .layer img{outline:1px solid rgba(255,255,255,.28);outline-offset:-1px}
+  #ui{position:fixed;left:0;right:0;bottom:0;padding:12px 14px calc(12px + env(safe-area-inset-bottom));
+    display:flex;gap:8px;align-items:center;justify-content:center;flex-wrap:wrap;z-index:5;pointer-events:none}
+  #ui button{pointer-events:auto;appearance:none;border:1px solid rgba(255,255,255,.35);color:var(--ui);
+    background:rgba(10,12,28,.55);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);
+    padding:10px 16px;border-radius:999px;font-size:14px;font-weight:600;letter-spacing:.02em}
+  #ui button.on{background:rgba(255,255,255,.9);color:#10142b}
+  #ui button[hidden]{display:none}
+  #title{position:fixed;left:16px;top:calc(12px + env(safe-area-inset-top));z-index:5;color:var(--ui);
+    text-shadow:0 1px 8px rgba(0,0,0,.6);pointer-events:none}
+  #title b{display:block;font-size:15px;letter-spacing:.06em}
+  #title span{font-size:11px;opacity:.75}
+  #hint{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);z-index:4;color:#fff;
+    background:rgba(8,10,24,.55);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);
+    padding:10px 18px;border-radius:999px;font-size:14px;transition:opacity 1s;pointer-events:none;max-width:86vw;text-align:center;line-height:1.5}
+  #hint.gone{opacity:0}
+  #legend{position:fixed;right:14px;top:calc(12px + env(safe-area-inset-top));z-index:5;color:#fff;font-size:11px;
+    text-align:right;line-height:1.7;text-shadow:0 1px 6px rgba(0,0,0,.7);opacity:0;transition:opacity .5s;pointer-events:none}
+  #stage.exploded ~ #legend{opacity:.9}
+</style>
+</head>
+<body>
+<div id="stage">
+  <div id="scene"></div>
+</div>
+<div id="title"><b>TOKYO · DUSK</b><span>5 layers by Nano Banana 3</span></div>
+<div id="legend">1 sky · 2 far city · 3 mid city<br>4 towers · 5 foreground</div>
+<div id="hint">ドラッグ / 傾けて覗いてみて（縦画面は左右に振ると東京タワーとスカイツリーが出るよ）</div>
+<div id="ui">
+  <button id="btnGyro" hidden>📱 傾きセンサー ON</button>
+  <button id="btnExplode">🧊 レイヤー分解</button>
+</div>
+
+<script>
+(() => {
+  // depth: 0 = far (barely moves) .. 1 = near (moves most). z = exploded-view spacing.
+  const LAYERS = [
+    {src:'layers/1_sky.webp',        depth:0.10, twinkle:0},
+    {src:'layers/2_far_city.webp',   depth:0.28, twinkle:70},
+    {src:'layers/3_mid_city.webp',   depth:0.50, twinkle:140},
+    {src:'layers/4_towers.webp',     depth:0.74, twinkle:60},
+    {src:'layers/5_near_river.webp', depth:1.00, twinkle:90},
+  ];
+  const AR = 1344/756, SCALE = 1.2, GAP = 170;
+  const stage = document.getElementById('stage'), scene = document.getElementById('scene');
+  const btnE = document.getElementById('btnExplode'), btnG = document.getElementById('btnGyro'), hint = document.getElementById('hint');
+  const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  let W=0,H=0,bw=0,bh=0,maxX=0,maxY=0;
+  const els = LAYERS.map((L,i) => {
+    const d = document.createElement('div'); d.className='layer';
+    const im = new Image(); im.src = L.src; im.alt=''; im.draggable=false; d.appendChild(im);
+    scene.appendChild(d);
+    const o = {L, d, im, cv:null, pts:[]};
+    if (L.twinkle && !reduced) im.decode().then(()=>makeTwinkle(o)).catch(()=>{});
+    return o;
+  });
+
+  function makeTwinkle(o){
+    try{
+      const w=336,h=189, c=document.createElement('canvas'); c.width=w; c.height=h;
+      const x=c.getContext('2d',{willReadFrequently:true}); x.drawImage(o.im,0,0,w,h);
+      const px=x.getImageData(0,0,w,h).data, cand=[];
+      for(let y=0;y<h;y++)for(let xx=0;xx<w;xx++){
+        const k=(y*w+xx)*4, a=px[k+3]; if(a<200) continue;
+        const r=px[k],g=px[k+1],b=px[k+2], lum=.3*r+.59*g+.11*b;
+        if(lum>150) cand.push([xx/w,y/h,r,g,b,lum]);
+      }
+      if(!cand.length) return;
+      for(let i=0;i<o.L.twinkle;i++){
+        const p=cand[(Math.random()*cand.length)|0];
+        o.pts.push({x:p[0],y:p[1],c:[p[2],p[3],p[4]],ph:Math.random()*6.28,sp:.6+Math.random()*1.8,s:.8+Math.random()*1.4});
+      }
+      const cv=document.createElement('canvas'); o.d.appendChild(cv); o.cv=cv; layout();
+    }catch(e){ /* tainted canvas (file://) → no twinkle */ }
+  }
+
+  function layout(){
+    W=innerWidth; H=innerHeight;
+    bw = Math.max(W, H*AR)*SCALE; bh = bw/AR;           // "cover" + margin
+    maxX=(bw-W)/2; maxY=(bh-H)/2;
+    for(const o of els){
+      o.d.style.width=bw+'px'; o.d.style.height=bh+'px';
+      o.d.style.marginLeft=(-bw/2)+'px'; o.d.style.marginTop=(-bh/2)+'px';
+      if(o.cv){ const r=Math.min(devicePixelRatio||1,2); o.cv.width=Math.round(bw*r/2); o.cv.height=Math.round(bh*r/2); }
+    }
+  }
+  addEventListener('resize',layout); layout();
+
+  // ---- input state: target (tx,ty) in -1..1, smoothed (sx,sy)
+  let tx=0,ty=0,sx=0,sy=0, explode=0, explodeT=0, gyroOn=false, dragging=false, lastX=0,lastY=0, base=null;
+  const clamp=(v,a=-1,b=1)=>Math.max(a,Math.min(b,v));
+  const poke=()=>hint.classList.add('gone');
+
+  stage.addEventListener('pointerdown',e=>{
+    if(e.pointerType==='mouse'&&e.button!==0)return;
+    dragging=true; lastX=e.clientX; lastY=e.clientY; stage.classList.add('drag'); stage.setPointerCapture(e.pointerId); poke();
+  });
+  stage.addEventListener('pointermove',e=>{
+    if(gyroOn) return;
+    if(e.pointerType==='mouse' && !dragging){            // desktop: hover steering
+      tx=clamp((e.clientX/W-.5)*2); ty=clamp((e.clientY/H-.5)*2); poke(); return;
+    }
+    if(dragging){                                         // drag: relative
+      const k = e.pointerType==='mouse'?2.2:2.6;
+      tx=clamp(tx-(e.clientX-lastX)/W*k); ty=clamp(ty-(e.clientY-lastY)/H*k);
+      lastX=e.clientX; lastY=e.clientY;
+    }
+  });
+  const up=e=>{dragging=false;stage.classList.remove('drag')};
+  stage.addEventListener('pointerup',up); stage.addEventListener('pointercancel',up);
+  stage.addEventListener('mouseleave',()=>{ if(!gyroOn&&!dragging){tx=0;ty=0} });
+  addEventListener('keydown',e=>{
+    const s=.15;
+    if(e.key==='ArrowLeft')tx=clamp(tx-s); if(e.key==='ArrowRight')tx=clamp(tx+s);
+    if(e.key==='ArrowUp')ty=clamp(ty-s);   if(e.key==='ArrowDown')ty=clamp(ty+s);
+    if(e.key==='e'||e.key==='E')toggleExplode();
+  });
+
+  function toggleExplode(){ explodeT = explodeT?0:1; btnE.classList.toggle('on',!!explodeT); stage.classList.toggle('exploded',!!explodeT); poke(); }
+  btnE.addEventListener('click',toggleExplode);
+
+  // ---- gyro
+  function onOrient(e){
+    if(e.gamma==null||e.beta==null) return;
+    const portrait = innerHeight>=innerWidth, ang=(screen.orientation&&screen.orientation.angle)||window.orientation||0;
+    let g=e.gamma, b=e.beta;
+    if(!portrait){ [g,b]=[b*(ang===90?1:-1), -g*(ang===90?1:-1)]; }
+    if(!base) base={g,b};
+    tx=clamp((g-base.g)/22); ty=clamp((b-base.b)/22);
+  }
+  async function enableGyro(){
+    try{
+      if(typeof DeviceOrientationEvent!=='undefined' && typeof DeviceOrientationEvent.requestPermission==='function'){
+        const r=await DeviceOrientationEvent.requestPermission(); if(r!=='granted') return;
+      }
+      base=null; addEventListener('deviceorientation',onOrient); gyroOn=true; btnG.classList.add('on'); btnG.textContent='📱 傾きセンサー OFF'; poke();
+    }catch(err){ btnG.textContent='傾きセンサー使えません'; }
+  }
+  function disableGyro(){ removeEventListener('deviceorientation',onOrient); gyroOn=false; base=null; tx=ty=0; btnG.classList.remove('on'); btnG.textContent='📱 傾きセンサー ON'; }
+  btnG.addEventListener('click',()=>gyroOn?disableGyro():enableGyro());
+  // show gyro button on touch-ish devices / when API exists
+  if('DeviceOrientationEvent' in window && (matchMedia('(pointer:coarse)').matches || typeof DeviceOrientationEvent.requestPermission==='function')) btnG.hidden=false;
+
+  // ---- render loop
+  let t0=performance.now();
+  function frame(t){
+    const dt=Math.min(.05,(t-t0)/1000); t0=t;
+    const k=1-Math.pow(.0009,dt);                 // frame-rate independent easing
+    sx+=(tx-sx)*k; sy+=(ty-sy)*k; explode+=(explodeT-explode)*(1-Math.pow(.004,dt));
+    const e=explode, e2=e*e*(3-2*e);
+    // scene tilt only when exploded (so the stack reads as 3D)
+    const ry=(-28*e2 + sx*18*e2), rx=(10*e2 - sy*14*e2);
+    const fit=Math.min(W*.86/bw,H*.62/bh,1), sc=1+(fit-1)*e2;
+    scene.style.transform=`scale(${sc}) rotateX(${rx}deg) rotateY(${ry}deg)`;
+    const n=els.length;
+    els.forEach((o,i)=>{
+      const f=o.L.depth*(1-e2*.85);               // keep a little parallax in exploded mode
+      const px=-sx*maxX*f, py=-sy*maxY*f;
+      const z=(i-(n-1)/2)*bw*.11*e2;
+      o.d.style.transform=`translate3d(${px}px,${py}px,${z}px)`;
+      if(o.cv&&o.pts.length){
+        const c=o.cv.getContext('2d'), cw=o.cv.width, ch=o.cv.height; c.clearRect(0,0,cw,ch);
+        c.globalCompositeOperation='lighter';
+        const tt=t/1000;
+        for(const p of o.pts){
+          const a=Math.max(0,Math.sin(tt*p.sp+p.ph)); const v=a*a*a;      // sparse blink
+          if(v<.04) continue;
+          const r=(.6+p.s*.4+v*.8)*cw/1344*1.2;
+          const g=c.createRadialGradient(p.x*cw,p.y*ch,0,p.x*cw,p.y*ch,r*3);
+          g.addColorStop(0,`rgba(${p.c[0]},${p.c[1]},${p.c[2]},${.8*v})`); g.addColorStop(1,'rgba(0,0,0,0)');
+          c.fillStyle=g; c.beginPath(); c.arc(p.x*cw,p.y*ch,r*3,0,6.283); c.fill();
+        }
+      }
+    });
+    requestAnimationFrame(frame);
+  }
+  requestAnimationFrame(frame);
+
+  // gentle idle drift until the user touches it
+  if(!reduced){ const s=performance.now(); (function idle(){ if(hint.classList.contains('gone')||gyroOn) return;
+    const t=(performance.now()-s)/1000; tx=Math.sin(t*.7)*(innerHeight>innerWidth?1:.5); ty=Math.sin(t*.45)*.18; requestAnimationFrame(idle); })(); }
+  // test hook
+  window.__tokyo={set:(x,y,ex)=>{tx=x;ty=y;if(ex!=null){explodeT=ex;btnE.classList.toggle('on',!!ex);stage.classList.toggle('exploded',!!ex)} poke()}};
+})();
+</script>
+</body>
+</html>
