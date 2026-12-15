@@ -89,7 +89,7 @@ export function paintStatic(canvas) {
   ctx.putImageData(frame, 0, 0);
 }
 
-export function paintMonitor(canvas, image, view = {}, leanT = 1, glitch = 0) {
+export function paintMonitor(canvas, image, view = {}, leanT = 1, glitch = 0, darken = 0) {
   if (!image) {
     paintStatic(canvas);
     return;
@@ -126,17 +126,20 @@ export function paintMonitor(canvas, image, view = {}, leanT = 1, glitch = 0) {
   const strength = clamp(MONITOR.strength, 0, 1);
   const barrel = 0.015 + strength * 0.08;
   const green = MONITOR.green;
+  const glitchAmt = clamp(glitch, 0, 1);
   const bands = [];
-  if (glitch > 0) {
-    for (let i = 0; i < 4; i += 1) {
+  if (glitchAmt > 0) {
+    const bandCount = Math.max(1, Math.round(glitchAmt * 4));
+    for (let i = 0; i < bandCount; i += 1) {
       const y0 = Math.floor(Math.random() * h);
       bands.push({
         y0,
         y1: y0 + 2 + Math.floor(Math.random() * 7),
-        dx: (Math.random() < 0.5 ? -1 : 1) * (8 + Math.random() * 28),
+        dx: (Math.random() < 0.5 ? -1 : 1) * (4 + Math.random() * 28) * (0.4 + 0.6 * glitchAmt),
       });
     }
   }
+  const darkenAmt = clamp(darken, 0, 1);
 
   for (let y = 0; y < h; y += 1) {
     let dx = 0;
@@ -180,12 +183,18 @@ export function paintMonitor(canvas, image, view = {}, leanT = 1, glitch = 0) {
       r += hi * 70;
       g += hi * 80;
       b += hi * 50;
+      if (darkenAmt > 0) {
+        const keep = 1 - Math.min(0.72, darkenAmt * 0.72);
+        r *= keep;
+        g *= keep;
+        b *= keep;
+      }
       if (dx !== 0 && (y === bands[0].y0)) {
         r = 220;
         g = 255;
         b = 210;
       }
-      const n = (Math.random() - 0.5) * (8 + 26 * strength);
+      const n = (Math.random() - 0.5) * (8 + 26 * strength + 46 * glitchAmt);
       const o = (y * w + x) * 4;
       out[o] = clamp(r + n, 0, 255);
       out[o + 1] = clamp(g + n * 0.85, 0, 255);

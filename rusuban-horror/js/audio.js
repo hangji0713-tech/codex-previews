@@ -205,6 +205,29 @@ export function createAudio() {
     tone(70, t, 0.28, 0.08, "sine");
   }
 
+  // Two soft footfalls outside, the second cut short mid-step — the sound
+  // of someone simply stopping, not a scream.
+  function footstepsCutoff() {
+    if (!ctx) return;
+    const t = ctx.currentTime;
+    tone(58, t, 0.1, 0.045, "sine");
+    tone(55, t + 0.34, 0.04, 0.04, "sine");
+  }
+
+  // Duck the whole mix (including the room hum) to near-silence for a
+  // stretch, then let it settle back. Used for the beat of silence after
+  // a wrong open, before the cut to the next screen.
+  function duck(durationSec) {
+    if (!ctx || !master) return;
+    const t = ctx.currentTime;
+    const normal = muted ? 0 : 0.9;
+    master.gain.cancelScheduledValues(t);
+    master.gain.setValueAtTime(master.gain.value, t);
+    master.gain.linearRampToValueAtTime(0, t + 0.2);
+    master.gain.setValueAtTime(0, t + 0.2 + durationSec);
+    master.gain.linearRampToValueAtTime(normal, t + 0.2 + durationSec + 0.5);
+  }
+
   function keyTurn() {
     if (!ctx) return;
     const t = ctx.currentTime + 0.05;
@@ -221,6 +244,8 @@ export function createAudio() {
     knob,
     staticBurst,
     thud,
+    footstepsCutoff,
+    duck,
     keyTurn,
     isMuted() {
       return muted;

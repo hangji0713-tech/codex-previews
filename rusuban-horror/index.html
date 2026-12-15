@@ -77,7 +77,7 @@
 
   <section id="screen-over" class="screen" hidden>
     <p class="kicker">そこで終わり</p>
-    <h2>あけてしまった</h2>
+    <h2 id="over-title">あけてしまった</h2>
     <div class="end-scroll">
       <div class="unit still">
         <div class="well">
@@ -93,7 +93,7 @@
       <p id="over-scene" class="scene"></p>
       <p class="clue-label">見のがした手がかり</p>
       <p id="clue" class="clue"></p>
-      <p class="verdict">「開けない」がただしかった。</p>
+      <p id="verdict" class="verdict">「開けない」がただしかった。</p>
     </div>
     <div class="ending-actions">
       <button type="button" id="over-restart" class="primary">もう一度あそぶ</button>
@@ -127,6 +127,8 @@
   </section>
 </div>
 
+<div id="attack" class="attack" hidden aria-hidden="true"></div>
+
 <div id="howto" class="overlay" hidden>
   <div class="overlay-card" role="dialog" aria-modal="true" aria-labelledby="howto-title">
     <h2 id="howto-title">あそびかた</h2>
@@ -134,7 +136,7 @@
       <p>夜。あなたはゆい。ひとりでお留守番をしています。</p>
       <p>ピンポンが鳴ったら、胸から上の映像と、下の言葉を見くらべます。「通話」で、もう一度聞こえます。メモは6つだけです。</p>
       <p>「開ける」か「開けない」か。考える時間は10秒。時間切れは、開けなかったことになります。</p>
-      <p>いい人を開けないと、すこし困ります。こわい相手を開けないと、ノブが一度回るだけです。中には入ってきません。まちがって開けると、そこで終わりです。</p>
+      <p>こわい相手を開けないと、ノブが一度回るだけです。中には入ってきません。でも、まちがった判断はどちらも、そこで終わりです。いい人を開けなくても、こわい相手を開けてしまっても。</p>
       <p>10人をこえて無事なら、クリアです。</p>
     </div>
     <button type="button" id="howto-close" class="primary">閉じる</button>
