@@ -92,7 +92,7 @@ function frameImage(elapsed, glitchOn) {
     return clip.flash[Math.floor(elapsed / 50) % clip.flash.length];
   }
   if (clip.frames.length) {
-    const index = Math.min(clip.frames.length - 1, Math.floor((elapsed / DECISION_MS) * clip.frames.length));
+    const index = Math.floor(Math.max(0, elapsed) / 800) % clip.frames.length;
     return clip.frames[index];
   }
   return clip.base;
@@ -108,6 +108,7 @@ function paintCurrent(now) {
   if (!image) paintStatic(canvas);
   else paintMonitor(canvas, image, state.visitor.view, leanT, glitchOn ? 1 : 0);
   canvas.setAttribute("aria-label", state.visitor?.imageAlt || "インターホンの映像");
+  document.documentElement.dataset.glitch = glitchOn ? "1" : "0";
 }
 
 function planGlitches() {
@@ -267,7 +268,7 @@ function showClear() {
   $("clear-line").textContent = MOM.line;
   const greeted = !state.missed.some((item) => item.name === "お母さん");
   $("clear-story").textContent = greeted
-    ? "10人、見きわめた。買い物袋をさげたお母さんが、ゆいの頭をなでた。"
+    ? "10人、見きわめた。お母さんが、ゆいの頭をなでた。"
     : "10人、見きわめた。お母さんは自分の鍵で入って、ゆいの頭をなでた。";
   const list = $("missed");
   list.replaceChildren();
