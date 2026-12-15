@@ -1,4 +1,5 @@
-// Doorbell and a low room hum, synthesized in the browser. No audio files.
+// Doorbell chime is audio/doorchime.mp3. The room hum is synthesized.
+// If the file cannot be decoded, the chime falls back to the synth.
 // Everything starts only after the first user gesture (resume).
 
 export function createAudio() {
@@ -6,6 +7,8 @@ export function createAudio() {
   let master = null;
   let muted = false;
   let bedOn = false;
+  let clips = null;
+  let loading = null;
 
   function ensure() {
     if (ctx) return true;
@@ -26,10 +29,41 @@ export function createAudio() {
   function resume() {
     if (!ensure()) return;
     if (ctx.state === "suspended") ctx.resume();
+    ensureClips();
     if (!bedOn) {
       startBed();
       bedOn = true;
     }
+  }
+
+  function loadClip(url) {
+    return fetch(url).then((res) => {
+      if (!res.ok) throw new Error(String(res.status));
+      return res.arrayBuffer();
+    }).then((buf) => ctx.decodeAudioData(buf));
+  }
+
+  function ensureClips() {
+    if (clips || loading || !ctx) return loading;
+    loading = Promise.all([
+      loadClip("audio/doorchime.mp3").catch(() => null),
+      loadClip("audio/doorknob.mp3").catch(() => null),
+    ]).then(([chime, knob]) => {
+      clips = { chime, knob };
+    });
+    return loading;
+  }
+
+  function playClip(buf, gain) {
+    if (!ctx || !buf) return false;
+    const src = ctx.createBufferSource();
+    const amp = ctx.createGain();
+    src.buffer = buf;
+    amp.gain.value = gain;
+    src.connect(amp);
+    amp.connect(master);
+    src.start();
+    return true;
   }
 
   function setMuted(next) {
@@ -114,15 +148,33 @@ export function createAudio() {
     osc.stop(when + dur + 0.03);
   }
 
-  function doorbell(level) {
-    if (!ctx) return;
+  function synthChime(level) {
     const t = ctx.currentTime + 0.02;
     const pin = level >= 2 ? 820 : 880;
     const pon = level >= 2 ? 590 : level === 1 ? 630 : 659;
     tone(pin, t, 0.16, 0.07);
     tone(pon, t + 0.18, 0.46, 0.06);
-    if (level >= 1) tone(pon * 1.5, t + 0.2, 0.28, 0.012, "sine");
     if (level >= 2) tone(180, t + 0.04, 0.4, 0.02, "sine");
+  }
+
+  function doorbell(level) {
+    if (!ctx) return;
+    const play = () => {
+      if (clips && playClip(clips.chime, 0.9)) {
+        if (level >= 2) tone(96, ctx.currentTime, 0.4, 0.025, "sine");
+        return;
+      }
+      synthChime(level);
+    };
+    if (clips) play();
+    else if (loading) loading.then(play);
+    else synthChime(level);
+  }
+
+  function knob() {
+    if (!ctx) return;
+    if (clips && playClip(clips.knob, 0.85)) return;
+    thud();
   }
 
   function staticBurst(amount) {
@@ -166,6 +218,7 @@ export function createAudio() {
     resume,
     setMuted,
     doorbell,
+    knob,
     staticBurst,
     thud,
     keyTurn,
