@@ -3,7 +3,7 @@
 // while `glitch` is on. Raise `strength` only for clean source photos.
 // 0 shows the file almost as-is. 1 is the heavy cheap-camera treatment.
 
-export const MONITOR = { green: true, strength: 0.34 };
+export const MONITOR = { green: true, strength: 0.2 };
 
 const MID_W = 256;
 const MID_H = 192;
