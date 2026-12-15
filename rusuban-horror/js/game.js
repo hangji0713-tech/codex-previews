@@ -8,9 +8,12 @@ const $ = (id) => document.getElementById(id);
 const audio = createAudio();
 const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
+function clamp(value, min, max) {
+  return Math.max(min, Math.min(max, value));
+}
+
 const state = {
   index: 0,
-  missed: [],
   rattled: [],
   phase: "title",
   locked: false,
@@ -22,7 +25,7 @@ const state = {
   deadline: 0,
   remain: DECISION_MS,
   shownSec: -1,
-  leanStart: 0,
+  lineIndex: 0,
   loopId: 0,
 };
 
@@ -30,8 +33,6 @@ function show(id) {
   document.querySelectorAll(".screen").forEach((screen) => {
     screen.hidden = screen.id !== id;
   });
-  const wall = id === "screen-play" || id === "screen-over" || id === "screen-clear";
-  document.body.classList.toggle("at-wall", wall);
 }
 
 function fillPaper(host) {
@@ -85,15 +86,61 @@ function glitchingAt(elapsed) {
   return state.glitches.some((item) => elapsed >= item.at && elapsed < item.at + item.dur);
 }
 
-function frameImage(elapsed, glitchOn) {
+function stageAt(visitor, ratio) {
+  const stages = visitor && visitor.stages;
+  if (!stages || !stages.length) return null;
+  let i = 0;
+  for (let j = 0; j < stages.length; j += 1) {
+    if (ratio >= stages[j].at) i = j;
+  }
+  const cur = stages[i];
+  const next = stages[i + 1];
+  if (!next) return { index: i, zoom: cur.zoom, darken: cur.darken, glitch: cur.glitch };
+  const t = clamp((ratio - cur.at) / Math.max(0.001, next.at - cur.at), 0, 1);
+  return {
+    index: i,
+    zoom: cur.zoom + (next.zoom - cur.zoom) * t,
+    darken: cur.darken + (next.darken - cur.darken) * t,
+    glitch: cur.glitch + (next.glitch - cur.glitch) * t,
+  };
+}
+
+function activeLineIndex(visitor, ratio) {
+  const lines = visitor && visitor.lines;
+  if (!lines || !lines.length) return 0;
+  let idx = 0;
+  for (let i = 0; i < lines.length; i += 1) {
+    if (ratio >= lines[i].at) idx = i;
+  }
+  return idx;
+}
+
+function updateLine(ratio) {
+  const visitor = state.visitor;
+  if (!visitor || !visitor.lines) return;
+  const idx = activeLineIndex(visitor, ratio);
+  if (idx === state.lineIndex) return;
+  state.lineIndex = idx;
+  $("line").textContent = visitor.lines[idx].text;
+  const isFinal = idx === visitor.lines.length - 1;
+  if (isFinal && visitor.kind !== "good") {
+    try { audio.knob(); } catch (err) { /* ignore */ }
+    if (!reduce) {
+      $("unit").classList.add("rattle");
+      window.setTimeout(() => $("unit").classList.remove("rattle"), 460);
+    }
+  }
+}
+
+function frameImage(glitchOn, elapsed, stage) {
   const clip = state.clip;
   if (!clip) return null;
   if (glitchOn && clip.flash.length) {
     return clip.flash[Math.floor(elapsed / 50) % clip.flash.length];
   }
   if (clip.frames.length) {
-    const index = Math.floor(Math.max(0, elapsed) / 800) % clip.frames.length;
-    return clip.frames[index];
+    const index = stage ? Math.min(stage.index, clip.frames.length - 1) : 0;
+    return clip.frames[index] || clip.base;
   }
   return clip.base;
 }
@@ -102,11 +149,19 @@ function paintCurrent(now) {
   const canvas = $("monitor");
   if (!canvas) return;
   const elapsed = now ? elapsedMs(now) : DECISION_MS;
+  const ratio = clamp(elapsed / DECISION_MS, 0, 1);
+  const stage = stageAt(state.visitor, ratio);
   const glitchOn = now ? glitchingAt(elapsed) : false;
-  const image = frameImage(elapsed, glitchOn);
+  const image = frameImage(glitchOn, elapsed, stage);
+  updateLine(ratio);
   const leanT = state.clip && state.clip.frames.length ? 0 : (reduce ? 1 : elapsed / 2200);
+  const glitchAmt = glitchOn ? 1 : (stage ? stage.glitch : 0);
+  const darken = stage ? stage.darken : 0;
+  const view = stage && stage.zoom !== 1
+    ? { ...state.visitor.view, zoom: (state.visitor.view.zoom || 1) * stage.zoom }
+    : state.visitor.view;
   if (!image) paintStatic(canvas);
-  else paintMonitor(canvas, image, state.visitor.view, leanT, glitchOn ? 1 : 0);
+  else paintMonitor(canvas, image, view, leanT, glitchAmt, darken);
   canvas.setAttribute("aria-label", state.visitor?.imageAlt || "インターホンの映像");
   document.documentElement.dataset.glitch = glitchOn ? "1" : "0";
 }
@@ -146,7 +201,6 @@ function startDecision() {
   state.remain = DECISION_MS;
   state.deadline = performance.now() + DECISION_MS;
   state.shownSec = -1;
-  state.leanStart = performance.now();
   $("timer").hidden = false;
   $("timer-note").hidden = true;
   stopLoop();
@@ -202,10 +256,51 @@ async function enterVisitor() {
   }
   if (state.seq !== seq) return;
   state.clip = clip;
-  $("line").textContent = visitor.line;
+  state.lineIndex = 0;
+  $("line").textContent = visitor.lines[0].text;
   setKeys(true);
   state.locked = false;
   startDecision();
+}
+
+// No lunge image: the monitor loses its picture into noise and the frame
+// goes dark, the hallway sound outside cuts off mid-step, then the room
+// holds a few seconds of silence before the cut to the next card. The thing
+// that was on the other side of the door is never shown.
+function runAttack(visitor) {
+  return new Promise((resolve) => {
+    const el = $("attack");
+    const canvas = $("monitor");
+    const noiseDur = reduce ? 420 : 950;
+    const silenceDur = reduce ? 500 : 1650;
+    el.hidden = false;
+    el.classList.remove("run");
+    void el.offsetWidth;
+    el.classList.add("run");
+    try { audio.knob(); } catch (err) { /* ignore */ }
+    const image = state.clip ? (state.clip.frames.at(-1) || state.clip.base) : null;
+    const view = visitor.view;
+    const start = performance.now();
+    function degrade(now) {
+      const t = clamp((now - start) / noiseDur, 0, 1);
+      if (image) paintMonitor(canvas, image, view, 1, t, t * 0.9);
+      if (t < 1) {
+        requestAnimationFrame(degrade);
+      } else {
+        const ctx2 = canvas.getContext("2d");
+        ctx2.fillStyle = "#040503";
+        ctx2.fillRect(0, 0, canvas.width, canvas.height);
+      }
+    }
+    requestAnimationFrame(degrade);
+    window.setTimeout(() => { try { audio.footstepsCutoff(); } catch (err) { /* ignore */ } }, noiseDur * 0.3);
+    window.setTimeout(() => { try { audio.duck(silenceDur / 1000); } catch (err) { /* ignore */ } }, noiseDur);
+    window.setTimeout(() => {
+      el.hidden = true;
+      el.classList.remove("run");
+      resolve();
+    }, noiseDur + silenceDur + 80);
+  });
 }
 
 function finish(action, timedOut) {
@@ -216,19 +311,20 @@ function finish(action, timedOut) {
   stopLoop();
   setKeys(false);
   const opened = action === "open";
-  const fatal = opened && visitor.correct === "shut";
-  if (fatal) {
+  const fatalOpen = opened && visitor.correct === "shut";
+  const fatalRefuse = !opened && visitor.correct === "open";
+  if (fatalOpen) {
+    runAttack(visitor).then(() => showOver(visitor, "attack"));
+    return;
+  }
+  if (fatalRefuse) {
     try { audio.thud(); } catch (err) { /* ignore */ }
-    if (!reduce) $("unit").classList.add("shake");
-    showOver(visitor);
+    showOver(visitor, "refuse");
     return;
   }
   if (timedOut && visitor.correct === "shut") {
     state.rattled.push(visitor.time);
     try { audio.knob(); } catch (err) { /* ignore */ }
-  }
-  if (!opened && visitor.correct === "open") {
-    state.missed.push({ name: visitor.missedName, text: visitor.missedText });
   }
   $("line").textContent = timedOut ? visitor.timeoutText : (opened ? visitor.openText : visitor.shutText);
   $("timer").hidden = true;
@@ -251,12 +347,17 @@ async function showStill(canvasId, stampId, person, useFlash) {
   }
 }
 
-function showOver(visitor) {
+function showOver(visitor, cause) {
   state.phase = "over";
   document.body.classList.add("over");
   document.body.classList.remove("clear");
-  $("over-scene").textContent = visitor.overText;
+  const refused = cause === "refuse";
+  $("over-title").textContent = refused ? "とじてしまった" : "あけてしまった";
+  $("over-scene").textContent = refused
+    ? visitor.refusedText
+    : `${visitor.overText} この記録は、ここで途切れている。`;
   $("clue").textContent = visitor.clue;
+  $("verdict").textContent = refused ? "「開ける」がただしかった。" : "「開けない」がただしかった。";
   show("screen-over");
   showStill("over-monitor", "over-stamp", visitor, true);
 }
@@ -265,26 +366,14 @@ function showClear() {
   state.phase = "clear";
   document.body.classList.add("clear");
   document.body.classList.remove("over");
-  $("clear-line").textContent = MOM.line;
-  const greeted = !state.missed.some((item) => item.name === "お母さん");
-  $("clear-story").textContent = greeted
-    ? "10人、見きわめた。お母さんが、ゆいの頭をなでた。"
-    : "10人、見きわめた。お母さんは自分の鍵で入って、ゆいの頭をなでた。";
+  $("clear-line").textContent = MOM.lines[0].text;
+  $("clear-story").textContent = "10人、見きわめた。お母さんが、ゆいの頭をなでた。";
   const list = $("missed");
   list.replaceChildren();
-  if (state.missed.length === 0 && state.rattled.length === 0) {
+  if (state.rattled.length === 0) {
     $("clear-note").textContent = "メモの6つで、ドアを守った。";
   } else {
-    $("clear-note").textContent = state.missed.length
-      ? "無事だった。ただ、玄関に残ったものがある。"
-      : "無事だった。";
-    state.missed.forEach((item) => {
-      const li = document.createElement("li");
-      li.textContent = `${item.name}…${item.text}`;
-      list.appendChild(li);
-    });
-  }
-  if (state.rattled.length) {
+    $("clear-note").textContent = "無事だった。";
     const li = document.createElement("li");
     li.textContent = `開けなかった相手が、${state.rattled.length}回、ドアのノブを回した。中には入ってこない。`;
     list.appendChild(li);
@@ -296,7 +385,6 @@ function showClear() {
 
 function advance() {
   if (state.phase !== "aftermath") return;
-  $("unit").classList.remove("shake");
   if (state.index >= VISITORS.length - 1) {
     try { audio.keyTurn(); } catch (err) { /* ignore */ }
     showClear();
@@ -310,15 +398,16 @@ function resetGame() {
   state.seq += 1;
   stopLoop();
   state.index = 0;
-  state.missed = [];
   state.rattled = [];
   state.phase = "title";
   state.locked = false;
   state.clip = null;
-  document.body.classList.remove("over", "clear", "at-wall");
+  document.body.classList.remove("over", "clear");
   $("memo").hidden = true;
   $("howto").hidden = true;
-  $("unit").classList.remove("shake");
+  $("unit").classList.remove("rattle");
+  $("attack").hidden = true;
+  $("attack").classList.remove("run");
   show("screen-title");
 }
 
@@ -373,7 +462,6 @@ $("howto").addEventListener("click", (event) => {
 $("begin").addEventListener("click", () => {
   try { audio.resume(); } catch (err) { /* ignore */ }
   state.index = 0;
-  state.missed = [];
   state.rattled = [];
   enterVisitor();
 });
@@ -389,3 +477,32 @@ $("memo").addEventListener("click", (event) => {
 $("mute").addEventListener("click", toggleMute);
 $("over-restart").addEventListener("click", resetGame);
 $("clear-restart").addEventListener("click", resetGame);
+
+// Dev-only screenshot aid, never linked from the UI: ?debug=visitor=6&t=0.8
+// freezes visitor #6 (1-based) at 80% through its decision; ?debug=attack=ghost
+// plays the attack overlay for a ghost immediately. Harmless if absent.
+function runDebug() {
+  const params = new URLSearchParams(location.search);
+  if (!params.has("debug")) return;
+  const [kind, val] = (params.get("debug") || "").split("=");
+  if (kind === "visitor") {
+    const idx = clamp((parseInt(val, 10) || 1) - 1, 0, VISITORS.length - 1);
+    const t = clamp(parseFloat(params.get("t") || "0"), 0, 1);
+    state.index = idx;
+    enterVisitor().then(() => {
+      state.paused = true;
+      state.remain = DECISION_MS * (1 - t);
+      const bar = $("timer-bar");
+      bar.style.transform = `scaleX(${1 - t})`;
+      bar.style.background = 1 - t > 0.45 ? "#7dce78" : 1 - t > 0.2 ? "#e0b15c" : "#e07060";
+      $("timer-read").textContent = String(Math.max(0, Math.ceil(state.remain / 1000)));
+    });
+  } else if (kind === "attack") {
+    const visitor = VISITORS.find((v) => v.kind === (val === "human" ? "bad" : "ghost"));
+    if (visitor) runAttack(visitor).then(() => showOver(visitor, "attack"));
+  } else if (kind === "over") {
+    const visitor = VISITORS.find((v) => v.id === val) || VISITORS[0];
+    showOver(visitor, params.get("cause") === "refuse" ? "refuse" : "attack");
+  }
+}
+runDebug();
