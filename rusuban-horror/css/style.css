@@ -119,22 +119,17 @@ h2 {
   margin: 48px 0 18px;
   border-radius: 8px 8px 2px 2px;
   border: 10px solid #2a3130;
-  background: #10181c;
+  background:
+    radial-gradient(ellipse at 50% 0%, rgba(214, 224, 206, 0.28), transparent 46%),
+    linear-gradient(#1c2622, #0c1214);
   overflow: hidden;
   box-shadow: inset 0 0 40px #000;
 }
 
-.window i,
 .window b {
   position: absolute;
   inset: 0;
   pointer-events: none;
-}
-
-.window i {
-  background:
-    repeating-linear-gradient(-18deg, transparent 0 16px, rgba(210, 230, 220, 0.16) 16px 17px);
-  animation: rain 1.1s linear infinite;
 }
 
 .window b {
@@ -331,7 +326,9 @@ h2 {
 
 .bezel {
   flex-shrink: 0;
-  margin-top: 10px;
+  width: fit-content;
+  max-width: 100%;
+  margin: 10px auto 0;
   padding: 10px 10px 8px;
   border-radius: 22px;
   background: linear-gradient(180deg, #3a3e3a, #1a1d1b);
@@ -340,7 +337,8 @@ h2 {
 
 .lens {
   position: relative;
-  aspect-ratio: 4 / 3;
+  aspect-ratio: 3 / 4;
+  width: min(68vw, 320px);
   border-radius: 14px;
   overflow: hidden;
   background: #07140e;
@@ -356,7 +354,8 @@ h2 {
   object-fit: cover;
 }
 
-.picture svg { transform: scale(1.05); transform-origin: center; }
+.picture img { object-fit: cover; object-position: center; }
+.picture svg { width: 100%; height: 100%; }
 
 .tint, .scanlines, .vignette, .stamp {
   position: absolute;
@@ -365,19 +364,19 @@ h2 {
 
 .tint {
   inset: 0;
-  background: rgba(92, 150, 84, 0.16);
+  background: rgba(70, 110, 78, 0.08);
   mix-blend-mode: multiply;
 }
 
 .scanlines {
   inset: 0;
-  background: repeating-linear-gradient(to bottom, rgba(0, 0, 0, 0.18) 0 1px, transparent 1px 3px);
-  opacity: 0.55;
+  background: repeating-linear-gradient(to bottom, rgba(0, 0, 0, 0.16) 0 1px, transparent 1px 4px);
+  opacity: 0.28;
 }
 
 .vignette {
   inset: 0;
-  background: radial-gradient(ellipse at center, transparent 42%, rgba(0, 0, 0, 0.72) 100%);
+  background: radial-gradient(ellipse at center, transparent 68%, rgba(0, 0, 0, 0.28) 100%);
 }
 
 .stamp {
@@ -497,11 +496,13 @@ h2 {
 }
 
 .end-monitor {
-  width: min(100%, 340px);
+  width: min(100%, 220px);
   margin: 8px auto 12px;
 }
 
-.end-monitor.small { width: min(100%, 260px); }
+.end-monitor .lens { width: 100%; }
+
+.end-monitor.small { width: min(100%, 200px); }
 
 .scene {
   margin: 8px 0 12px;
@@ -587,11 +588,6 @@ body.clear {
   background: #16140f;
 }
 
-@keyframes rain {
-  from { transform: translateY(-18px); }
-  to { transform: translateY(0); }
-}
-
 @keyframes blink {
   0%, 45% { opacity: 1; }
   50%, 100% { opacity: 0.25; }
@@ -625,15 +621,6 @@ body.clear {
       #0c0d10;
   }
 
-  body::before {
-    content: "";
-    position: fixed;
-    inset: 0;
-    pointer-events: none;
-    background: repeating-linear-gradient(-18deg, transparent 0 22px, rgba(200, 220, 210, 0.045) 22px 23px);
-    animation: rain 1.4s linear infinite;
-  }
-
   .app {
     max-width: 520px;
     border-left: 1px solid rgba(255, 255, 255, 0.06);
@@ -642,8 +629,10 @@ body.clear {
   }
 }
 
-@media (max-height: 700px) {
-  .window { height: 18vh; min-height: 90px; }
+@media (max-height: 740px) {
+  .lens { width: min(58vw, 250px); }
+  .end-monitor { width: min(100%, 180px); }
+  .window { height: 16vh; min-height: 80px; }
   h1 { font-size: 40px; }
   .clock { font-size: 28px; }
   .choice { min-height: 56px; font-size: 20px; }

@@ -151,7 +151,7 @@ function showClear() {
   showPicture($("clear-picture"), MOM);
   $("clear-stamp").textContent = `CAM-1  ${MOM.stamp}`;
   $("clear-line").textContent = MOM.line;
-  $("clear-story").textContent = "ドアが開いた。濡れたコートと、スーパーの袋。お母さんは、ゆいの頭をなでた。";
+  $("clear-story").textContent = "ドアが開いた。買い物袋と、床にはっきりした影。お母さんは、ゆいの頭をなでた。";
   const list = $("missed");
   list.replaceChildren();
   if (state.missed.length === 0) {

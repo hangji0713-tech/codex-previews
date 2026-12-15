@@ -1,4 +1,4 @@
-// Doorbell, rain, and room hum synthesized in the browser. No audio files.
+// Doorbell and a low room hum, synthesized in the browser. No audio files.
 // Everything starts only after the first user gesture (resume).
 
 export function createAudio() {
@@ -72,11 +72,11 @@ export function createAudio() {
     src.buffer = noise;
     src.loop = true;
     const bp = ctx.createBiquadFilter();
-    bp.type = "bandpass";
-    bp.frequency.value = 1400;
-    bp.Q.value = 0.6;
+    bp.type = "lowpass";
+    bp.frequency.value = 420;
+    bp.Q.value = 0.5;
     const ng = ctx.createGain();
-    ng.gain.value = 0.018;
+    ng.gain.value = 0.006;
     src.connect(bp);
     bp.connect(ng);
     ng.connect(master);
