@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#12110f">
+<meta name="description" content="雨の夜、ひとりでお留守番。インターホンの向こうを見極めて、19時までドアを守る短いホラー。">
+<title>お留守番ホラー</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect fill='%2312110f' width='16' height='16'/%3E%3Ccircle cx='8' cy='8' r='3' fill='%2390c090'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<div class="app">
+  <button type="button" id="mute" class="mute" aria-pressed="false">音あり</button>
+
+  <section id="screen-title" class="screen">
+    <div class="window" aria-hidden="true"><i></i><b>18:10</b></div>
+    <div class="title-block">
+      <p class="kicker">雨の夜</p>
+      <h1>お留守番<span>ホラー</span></h1>
+      <p class="tag">ピンポンが、鳴った。<br>ドアの向こうを、よく見て。</p>
+      <div class="stack">
+        <button type="button" id="start" class="primary">はじめる</button>
+        <button type="button" id="howto-open" class="ghost-btn">あそびかた</button>
+      </div>
+    </div>
+  </section>
+
+  <section id="screen-intro" class="screen" hidden>
+    <p class="kicker">18:10　雨</p>
+    <h2>冷蔵庫のメモ</h2>
+    <p class="intro-copy">お母さんが、帰ってくる前に書いていった。</p>
+    <div class="paper-scroll">
+      <div class="paper" id="intro-paper"></div>
+    </div>
+    <button type="button" id="begin" class="primary">夜をはじめる</button>
+  </section>
+
+  <section id="screen-play" class="screen" hidden>
+    <div class="topbar">
+      <div>
+        <p id="clock" class="clock">18:12</p>
+        <p id="counter" class="counter">1 / 9</p>
+      </div>
+      <button type="button" id="memo-btn" class="memo">メモ</button>
+    </div>
+    <div class="bezel" id="stage">
+      <div class="lens" id="lens">
+        <div class="picture" id="picture"></div>
+        <div class="tint"></div>
+        <div class="scanlines"></div>
+        <div class="vignette"></div>
+        <div class="stamp"><i class="rec" aria-hidden="true"></i><span id="stamp">CAM-1</span></div>
+      </div>
+      <div class="bezel-label"><i class="led" aria-hidden="true"></i>玄関カメラ</div>
+    </div>
+    <div class="dialogue" aria-live="polite">
+      <p id="chime" class="chime" hidden>ピンポン……</p>
+      <p id="line" class="line"></p>
+      <p id="result" class="result" hidden></p>
+    </div>
+    <div id="choices" class="choice-row" hidden>
+      <button type="button" id="shut-btn" class="choice shut">開けない</button>
+      <button type="button" id="open-btn" class="choice open">開ける</button>
+    </div>
+    <div id="next-row" class="actions" hidden>
+      <button type="button" id="next-btn" class="next">つぎへ</button>
+    </div>
+  </section>
+
+  <section id="screen-over" class="screen" hidden>
+    <p class="kicker">そこで終わり</p>
+    <h2>あけてしまった</h2>
+    <div class="end-scroll">
+      <div class="bezel end-monitor">
+        <div class="lens">
+          <div class="picture" id="over-picture"></div>
+          <div class="tint"></div>
+          <div class="scanlines"></div>
+          <div class="vignette"></div>
+          <div class="stamp"><i class="rec" aria-hidden="true"></i><span id="over-stamp"></span></div>
+        </div>
+      </div>
+      <p id="over-scene" class="scene"></p>
+      <p class="clue-label">見のがした手がかり</p>
+      <p id="clue" class="clue"></p>
+      <p class="verdict">「開けない」がただしかった。</p>
+    </div>
+    <div class="ending-actions">
+      <button type="button" id="over-restart" class="primary">もう一度あそぶ</button>
+    </div>
+  </section>
+
+  <section id="screen-clear" class="screen" hidden>
+    <p class="kicker">19:00　クリア</p>
+    <h2>おかえり</h2>
+    <div class="end-scroll">
+      <div class="bezel end-monitor small">
+        <div class="lens">
+          <div class="picture" id="clear-picture"></div>
+          <div class="tint"></div>
+          <div class="scanlines"></div>
+          <div class="vignette"></div>
+          <div class="stamp"><i class="rec" aria-hidden="true"></i><span id="clear-stamp"></span></div>
+        </div>
+      </div>
+      <p id="clear-line" class="line"></p>
+      <p id="clear-story" class="scene"></p>
+      <p id="clear-note" class="narration"></p>
+      <ul id="missed" class="missed" hidden></ul>
+      <p class="narration">外の雨は、まだ降っている。もう、ピンポンは鳴らない。</p>
+    </div>
+    <div class="ending-actions">
+      <button type="button" id="clear-restart" class="primary">もう一度あそぶ</button>
+    </div>
+  </section>
+</div>
+
+<div id="howto" class="overlay" hidden>
+  <div class="overlay-card" role="dialog" aria-modal="true" aria-labelledby="howto-title">
+    <h2 id="howto-title">あそびかた</h2>
+    <div class="howto-body">
+      <p>雨の夜。あなたはゆい。ひとりでお留守番をしています。</p>
+      <p>ピンポンが鳴ったら、インターホンの絵と、相手の言葉を見てください。「開ける」か「開けない」かを選びます。</p>
+      <p>おかしいところは、絵のなかと、冷蔵庫のメモのなかにあります。見くらべてから決めてください。</p>
+      <p>まちがって開けると、そこで終わりです。いい人を開けなくても、夜は続きます。ただ、あとで少し困ることがあります。</p>
+      <p>19時まで無事でいられたら、クリアです。メモは、いつでも読み返せます。</p>
+    </div>
+    <button type="button" id="howto-close" class="primary">閉じる</button>
+  </div>
+</div>
+
+<div id="memo" class="overlay" hidden>
+  <div class="overlay-card" role="dialog" aria-modal="true" aria-labelledby="memo-title">
+    <h2 id="memo-title">冷蔵庫のメモ</h2>
+    <div class="paper-scroll">
+      <div class="paper" id="memo-paper"></div>
+    </div>
+    <button type="button" id="memo-close" class="primary">メモを閉じる</button>
+  </div>
+</div>
+
+<noscript><p>このゲームにはJavaScriptが必要です。</p></noscript>
+<script type="module" src="js/game.js"></script>
+</body>
+</html>
