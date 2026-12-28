@@ -220,6 +220,7 @@ a{ color:var(--ice); }
 .deadline-badge{ font-size:.64rem; background:rgba(226,87,43,0.22); color:#ffb398; border:1px solid rgba(226,87,43,0.5); padding:1px 8px; border-radius:999px; font-weight:700; }
 .task-text{ font-size:.92rem; line-height:1.5; }
 .task-row.is-done .task-text{ text-decoration:line-through; color:var(--text-dim2); }
+.task-note{ font-size:.74rem; color:var(--text-dim2); line-height:1.6; margin-top:4px; }
 .task-chips{ display:flex; gap:6px; flex-wrap:wrap; margin-top:6px; }
 .chip{ font-size:.62rem; padding:2px 8px; border-radius:999px; font-weight:600; white-space:nowrap; }
 .chip-work{ background:rgba(142,201,255,0.16); color:var(--ice); }
@@ -437,11 +438,13 @@ footer{ text-align:center; margin-top:36px; padding-top:20px; border-top:1px sol
       date:'2026-12-29', wd:'火', label:'12/29', title:'大掃除＋家事仕上げ', advice:[1,2],
       tasks:[
         { time:'朝', text:'猫のお世話', cats:['home'], habit:'cat' },
-        { time:'日中', text:'瑠惟くんがいる中でできる大掃除（小分け作戦＋昼寝タイムに水回り）', cats:['family','home'] },
-        { time:'日中', text:'年調準備', cats:['home'] },
+        { time:'日中', text:'瑠惟くんがいる中でできる大掃除（小分け作戦＋昼寝タイムに水回り）', cats:['family','home'], key:1 },
+        { time:'日中', text:'年調準備', cats:['home'], key:2 },
+        { time:'日中', text:'ChatGPTサブスク見直し（解約／継続／プラン変更の判断）', cats:['home'], key:'chatgpt-sub',
+          note:'次回更新日・金額を確認する。箱のCodex CLIはChatGPTログインで動いているため、解約するとCodex CLIも使えなくなる（使い続けるならプラン変更が候補）。' },
         { time:'午後〜夜', text:'Udemy / AWS Skill Builder 2h', cats:['work'], habit:'udemy' },
         { time:'午後〜夜', text:'ポケチャン 1h（AI構築検討）', cats:['poke'], habit:'poke' },
-        { time:'夜', text:'ボスベイビー見る', cats:['family','poke'] }
+        { time:'夜', text:'ボスベイビー見る', cats:['family','poke'], key:5 }
       ]
     },
     {
@@ -551,13 +554,16 @@ footer{ text-align:center; margin-top:36px; padding-top:20px; border-top:1px sol
   var uiState = { openAccordions: new Set(['daycard-' + computeFocusDate()]) };
 
   // ---------- task/habit state logic ----------
-  function getTaskId(date, idx){ return date + '__' + idx; }
+  function getTaskId(date, task, idx){
+    var k = (task && task.key !== undefined) ? task.key : idx;
+    return date + '__' + k;
+  }
 
   function isChecked(date, task, idx){
     if (task.habit === 'udemy') return (state.udemy[date] || 0) >= 2;
     if (task.habit === 'poke') return (state.poke[date] || 0) >= 1;
     if (task.habit === 'cat') return !!state.cat[date];
-    return !!state.tasks[getTaskId(date, idx)];
+    return !!state.tasks[getTaskId(date, task, idx)];
   }
 
   function findDay(date){
@@ -582,7 +588,7 @@ footer{ text-align:center; margin-top:36px; padding-top:20px; border-top:1px sol
       state.cat[date] = !state.cat[date];
       save('cat', state.cat);
     } else {
-      var id = getTaskId(date, idx);
+      var id = getTaskId(date, task, idx);
       state.tasks[id] = !state.tasks[id];
       save('tasks', state.tasks);
     }
@@ -776,6 +782,7 @@ footer{ text-align:center; margin-top:36px; padding-top:20px; border-top:1px sol
   function taskRowHTML(date, idx, task){
     var checked = isChecked(date, task, idx);
     var badge = task.badge ? '<span class="deadline-badge">⏰ ' + task.badge + '</span>' : '';
+    var note = task.note ? '<div class="task-note">' + task.note + '</div>' : '';
     var chips = task.cats.map(catChip).join('');
     return '<li class="task-row ' + (checked ? 'is-done' : '') + '">' +
       '<button class="task-check" data-task-toggle data-date="' + date + '" data-idx="' + idx + '" aria-pressed="' + checked + '" aria-label="' + (checked ? '完了を取り消す' : '完了にする') + '">' +
@@ -784,6 +791,7 @@ footer{ text-align:center; margin-top:36px; padding-top:20px; border-top:1px sol
       '<div class="task-body">' +
         '<div class="task-meta"><span class="task-time">' + task.time + '</span>' + badge + '</div>' +
         '<div class="task-text">' + task.text + '</div>' +
+        note +
         '<div class="task-chips">' + chips + '</div>' +
       '</div>' +
     '</li>';
